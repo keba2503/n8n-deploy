@@ -1,0 +1,28 @@
+# Environment files con secretos
+.env
+*.env.local
+
+# Backups
+backups/
+*.tar.gz
+*.sql
+
+# Logs
+logs/
+*.log
+
+# Docker volumes (si se montan localmente)
+data/
+postgres_data/
+redis_data/
+n8n_data/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
