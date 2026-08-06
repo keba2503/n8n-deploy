@@ -2,33 +2,6 @@ version: '3.8'
 
 services:
   # ===========================================
-  # TRAEFIK - Reverse Proxy con SSL automático
-  # ===========================================
-  traefik:
-    image: traefik:v2.10
-    container_name: traefik
-    restart: unless-stopped
-    command:
-      - "--api.dashboard=false"
-      - "--providers.docker=true"
-      - "--providers.docker.exposedbydefault=false"
-      - "--entrypoints.web.address=:80"
-      - "--entrypoints.websecure.address=:443"
-      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
-      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
-      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
-      - "--entrypoints.web.http.redirections.entryPoint.to=websecure"
-      - "--entrypoints.web.http.redirections.entryPoint.scheme=https"
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - traefik_letsencrypt:/letsencrypt
-    networks:
-      - n8n_network
-
-  # ===========================================
   # POSTGRESQL - Base de datos principal
   # ===========================================
   postgres:
@@ -74,66 +47,44 @@ services:
     image: n8nio/n8n:latest
     container_name: n8n_main
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
     environment:
-      # Configuración general
       - N8N_HOST=${N8N_DOMAIN}
       - N8N_PORT=5678
       - N8N_PROTOCOL=https
       - N8N_EDITOR_BASE_URL=https://${N8N_DOMAIN}/
       - WEBHOOK_URL=https://${N8N_DOMAIN}/
-
-      # Timezone
       - GENERIC_TIMEZONE=${TIMEZONE}
       - TZ=${TIMEZONE}
-
-      # Seguridad
       - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
       - N8N_USER_MANAGEMENT_JWT_SECRET=${N8N_JWT_SECRET}
-
-      # Base de datos PostgreSQL
       - DB_TYPE=postgresdb
       - DB_POSTGRESDB_HOST=postgres
       - DB_POSTGRESDB_PORT=5432
       - DB_POSTGRESDB_DATABASE=${POSTGRES_DB}
       - DB_POSTGRESDB_USER=${POSTGRES_USER}
       - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
-
-      # Queue mode con Redis
       - EXECUTIONS_MODE=queue
       - QUEUE_BULL_REDIS_HOST=redis
       - QUEUE_BULL_REDIS_PORT=6379
       - QUEUE_HEALTH_CHECK_ACTIVE=true
-
-      # Ejecuciones
       - EXECUTIONS_DATA_SAVE_ON_ERROR=all
       - EXECUTIONS_DATA_SAVE_ON_SUCCESS=all
-      - EXECUTIONS_DATA_SAVE_ON_PROGRESS=true
-      - EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS=true
       - EXECUTIONS_DATA_PRUNE=true
       - EXECUTIONS_DATA_MAX_AGE=336
-
-      # Logs
       - N8N_LOG_LEVEL=info
-      - N8N_LOG_OUTPUT=console
-
-      # Métricas (opcional para Prometheus)
       - N8N_METRICS=true
-      - N8N_METRICS_PREFIX=n8n_
     volumes:
       - n8n_data:/home/node/.n8n
     networks:
       - n8n_network
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.n8n.rule=Host(`${N8N_DOMAIN}`)"
-      - "traefik.http.routers.n8n.entrypoints=websecure"
-      - "traefik.http.routers.n8n.tls.certresolver=letsencrypt"
-      - "traefik.http.services.n8n.loadbalancer.server.port=5678"
+      - nginx_network
 
   # ===========================================
   # N8N WORKER - Procesador de workflows
@@ -146,32 +97,22 @@ services:
       - n8n
     command: worker
     environment:
-      # Misma configuración que main
       - N8N_HOST=${N8N_DOMAIN}
       - N8N_PROTOCOL=https
       - WEBHOOK_URL=https://${N8N_DOMAIN}/
       - GENERIC_TIMEZONE=${TIMEZONE}
       - TZ=${TIMEZONE}
       - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
-
-      # Base de datos
       - DB_TYPE=postgresdb
       - DB_POSTGRESDB_HOST=postgres
       - DB_POSTGRESDB_PORT=5432
       - DB_POSTGRESDB_DATABASE=${POSTGRES_DB}
       - DB_POSTGRESDB_USER=${POSTGRES_USER}
       - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
-
-      # Queue mode
       - EXECUTIONS_MODE=queue
       - QUEUE_BULL_REDIS_HOST=redis
       - QUEUE_BULL_REDIS_PORT=6379
-
-      # Concurrencia del worker
-      - QUEUE_BULL_REDIS_DB=0
       - N8N_CONCURRENCY_PRODUCTION_LIMIT=10
-
-      # Logs
       - N8N_LOG_LEVEL=info
     volumes:
       - n8n_data:/home/node/.n8n
@@ -182,8 +123,9 @@ volumes:
   postgres_data:
   redis_data:
   n8n_data:
-  traefik_letsencrypt:
 
 networks:
   n8n_network:
     driver: bridge
+  nginx_network:
+    external: true
